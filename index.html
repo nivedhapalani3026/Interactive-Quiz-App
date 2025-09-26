@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Interactive Quiz App with Leaderboard & Feedback</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f4f6f9;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      margin: 0;
+    }
+    .quiz-container {
+      background: white;
+      padding: 20px;
+      border-radius: 12px;
+      width: 450px;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+    }
+    h2 {
+      margin-bottom: 15px;
+    }
+    .option {
+      padding: 10px;
+      margin: 6px 0;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.3s, border-color 0.3s;
+    }
+    .option:hover {
+      background: #f0f0f0;
+    }
+    .option.selected {
+      background: #d6e9ff;
+      border-color: #007bff;
+    }
+    .option.correct {
+      background: #d4edda;
+      border-color: #28a745;
+      color: #155724;
+    }
+    .option.incorrect {
+      background: #f8d7da;
+      border-color: #dc3545;
+      color: #721c24;
+    }
+    button {
+      margin-top: 15px;
+      padding: 10px 15px;
+      background: #007bff;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.3s;
+    }
+    button:hover {
+      background: #0056b3;
+    }
+    .result {
+      text-align: center;
+      margin-top: 15px;
+    }
+    #leaderboard ol {
+      padding-left: 20px;
+    }
+  </style>
+</head>
+<body>
+  <div class="quiz-container">
+    <h2 id="question">Loading...</h2>
+    <div id="options"></div>
+    <button id="submit">Submit</button>
+    <div id="result" class="result"></div>
+    <button id="clearLeaderboard" style="display:none; margin-top:10px;">Clear Leaderboard</button>
+  </div>
+
+  <script>
+    const quizData = [
+      { question: "What does HTML stand for?", options: ["Hyper Text Markup Language", "High Tech Machine Language", "Hyperlinks Text Mark Language", "None of these"], answer: 0 },
+      { question: "Which one is a JavaScript framework?", options: ["React", "Laravel", "Django", "Flask"], answer: 0 },
+      { question: "What is the correct file extension for JavaScript files?", options: [".js", ".java", ".py", ".json"], answer: 0 }
+    ];
+
+    const questionEl = document.getElementById("question");
+    const optionsEl = document.getElementById("options");
+    const submitBtn = document.getElementById("submit");
+    const resultEl = document.getElementById("result");
+    const clearBtn = document.getElementById("clearLeaderboard");
+
+    let currentQuestion = parseInt(sessionStorage.getItem("currentQuestion")) || 0;
+    let score = parseInt(localStorage.getItem("score")) || 0;
+    let selectedOption = null;
+    let allowNext = false;
+
+    function loadQuestion() {
+      if (currentQuestion >= quizData.length) { showResult(); return; }
+
+      optionsEl.innerHTML = "";
+      resultEl.textContent = "";
+      selectedOption = null;
+      allowNext = false;
+
+      const qData = quizData[currentQuestion];
+      questionEl.textContent = qData.question;
+
+      qData.options.forEach((opt, index) => {
+        const div = document.createElement("div");
+        div.textContent = opt;
+        div.classList.add("option");
+        div.addEventListener("click", () => selectOption(div, index));
+        optionsEl.appendChild(div);
+      });
+
+      sessionStorage.setItem("currentQuestion", currentQuestion);
+    }
+
+    function selectOption(div, index) {
+      if (allowNext) return; // prevent changing after submit
+      Array.from(optionsEl.children).forEach(child => child.classList.remove("selected"));
+      div.classList.add("selected");
+      selectedOption = index;
+    }
+
+    submitBtn.addEventListener("click", () => {
+      if (selectedOption === null) { alert("Please select an answer!"); return; }
+
+      allowNext = true;
+      const correctIndex = quizData[currentQuestion].answer;
+
+      Array.from(optionsEl.children).forEach((child, idx) => {
+        if (idx === correctIndex) child.classList.add("correct");
+        else if (idx === selectedOption) child.classList.add("incorrect");
+      });
+
+      if (selectedOption === correctIndex) {
+        score++;
+        localStorage.setItem("score", score);
+      }
+
+      currentQuestion++;
+      sessionStorage.setItem("currentQuestion", currentQuestion);
+
+      // Wait 1.2 sec to show next question
+      setTimeout(loadQuestion, 1200);
+    });
+
+    function showResult() {
+      questionEl.textContent = "Quiz Completed!";
+      optionsEl.innerHTML = "";
+      submitBtn.style.display = "none";
+
+      saveToLeaderboard(score);
+
+      resultEl.innerHTML = `
+        <h3>Your final score: ${score} / ${quizData.length}</h3>
+        <button onclick="restartQuiz()">Restart Quiz</button>
+        <h3>Leaderboard</h3>
+        <div id="leaderboard"></div>
+      `;
+      clearBtn.style.display = "block";
+      displayLeaderboard();
+    }
+
+    function restartQuiz() {
+      currentQuestion = 0;
+      score = 0;
+      sessionStorage.setItem("currentQuestion", currentQuestion);
+      localStorage.setItem("score", score);
+      submitBtn.style.display = "block";
+      clearBtn.style.display = "none";
+      loadQuestion();
+    }
+
+    function saveToLeaderboard(score) {
+      let leaderboard = JSON.parse(localStorage.getItem("leaderboard")) || [];
+      leaderboard.push({ score: score, date: new Date().toLocaleString() });
+      localStorage.setItem("leaderboard", JSON.stringify(leaderboard));
+    }
+
+    function displayLeaderboard() {
+      const leaderboardEl = document.getElementById("leaderboard");
+      const leaderboard = JSON.parse(localStorage.getItem("leaderboard")) || [];
+
+      if (leaderboard.length === 0) {
+        leaderboardEl.innerHTML = "<p>No attempts yet.</p>";
+        return;
+      }
+
+      let html = "<ol>";
+      leaderboard.forEach((entry, index) => {
+        html += `<li>Attempt ${index + 1}: ${entry.score} / ${quizData.length} (on ${entry.date})</li>`;
+      });
+      html += "</ol>";
+      leaderboardEl.innerHTML = html;
+    }
+
+    clearBtn.addEventListener("click", () => {
+      if (confirm("Are you sure you want to clear the leaderboard?")) {
+        localStorage.removeItem("leaderboard");
+        displayLeaderboard();
+        clearBtn.style.display = "none";
+      }
+    });
+
+    loadQuestion();
+  </script>
+</body>
+</html>
